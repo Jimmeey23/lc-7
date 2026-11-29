@@ -35,6 +35,7 @@ const LIFECYCLE_STATUSES = {
 const LOCATION_SECRET_KEYS = [
     { key: 'MOMENCE_ACCESS_TOKEN', required: true, fallback: false },
     { key: 'MOMENCE_ALL_COOKIES', required: true, fallback: false },
+    { key: 'MOMENCE_COOKIES_WEBHOOK_URL', required: false, fallback: false },
     { key: 'MOMENCE_WEBHOOK_SECRET', required: false, fallback: false },
     { key: 'MOMENCE_API_CLIENT_ID', required: false, fallback: false },
     { key: 'MOMENCE_API_CLIENT_SECRET', required: false, fallback: false },
@@ -51,14 +52,32 @@ function locationEnv(prefix, key, fallback) {
     return fallback ? process.env[key] : undefined;
 }
 
+// The access token can be fetched with the API password-grant credentials, and the
+// cookies from a cookie webhook (n8n), instead of being stored as static values.
+function hasTokenCredentials(prefix) {
+    return ['MOMENCE_API_CLIENT_ID', 'MOMENCE_API_CLIENT_SECRET', 'MOMENCE_API_USERNAME', 'MOMENCE_API_PASSWORD']
+        .every(key => Boolean(locationEnv(prefix, key, false)));
+}
+
+function dynamicSource(prefix, key) {
+    if (key === 'MOMENCE_ACCESS_TOKEN' && hasTokenCredentials(prefix)) return 'fetched with API credentials';
+    if (key === 'MOMENCE_ALL_COOKIES' && locationEnv(prefix, 'MOMENCE_COOKIES_WEBHOOK_URL', false)) return 'fetched from cookie webhook';
+    return '';
+}
+
 function secretStatus(location = {}) {
     const prefix = location.envPrefix || '';
-    return LOCATION_SECRET_KEYS.map(({ key, required, fallback }) => ({
-        name: `${prefix}${key}`,
-        required,
-        set: Boolean(locationEnv(prefix, key, fallback)),
-        inherited: Boolean(prefix && !process.env[`${prefix}${key}`] && fallback && process.env[key])
-    }));
+    return LOCATION_SECRET_KEYS.map(({ key, required, fallback }) => {
+        const own = Boolean(locationEnv(prefix, key, fallback));
+        const dynamic = own ? '' : dynamicSource(prefix, key);
+        return {
+            name: `${prefix}${key}`,
+            required,
+            set: own || Boolean(dynamic),
+            dynamic,
+            inherited: Boolean(prefix && !process.env[`${prefix}${key}`] && fallback && process.env[key])
+        };
+    });
 }
 
 function pick(value, fallback) {
@@ -80,6 +99,7 @@ function getConfig(location = null) {
         p57TagId: Number(pick(loc.p57TagId, P57_TAG_ID)),
         accessToken: env('MOMENCE_ACCESS_TOKEN'),
         allCookies: env('MOMENCE_ALL_COOKIES'),
+        cookieWebhookUrl: env('MOMENCE_COOKIES_WEBHOOK_URL') || '',
         googleClientId: process.env.GOOGLE_CLIENT_ID,
         googleClientSecret: process.env.GOOGLE_CLIENT_SECRET,
         googleRefreshToken: process.env.GOOGLE_REFRESH_TOKEN,
@@ -123,8 +143,8 @@ function getConfig(location = null) {
 
     const missing = [];
     for (const [key, value] of Object.entries({
-        [`${prefix}MOMENCE_ACCESS_TOKEN`]: config.accessToken,
-        [`${prefix}MOMENCE_ALL_COOKIES`]: config.allCookies,
+        [`${prefix}MOMENCE_ACCESS_TOKEN`]: config.accessToken || hasTokenCredentials(prefix),
+        [`${prefix}MOMENCE_ALL_COOKIES`]: config.allCookies || config.cookieWebhookUrl,
         GOOGLE_CLIENT_ID: config.googleClientId,
         GOOGLE_CLIENT_SECRET: config.googleClientSecret,
         GOOGLE_REFRESH_TOKEN: config.googleRefreshToken,

@@ -101,8 +101,9 @@ All locations run in this one service, with the same rules.
 4. In Railway, add the location's secrets using the prefix:
 
    ```bash
-   BLR_MOMENCE_ACCESS_TOKEN=...
-   BLR_MOMENCE_ALL_COOKIES=...
+   BLR_MOMENCE_ACCESS_TOKEN=...          # or leave unset: fetched with the BLR_MOMENCE_API_* credentials
+   BLR_MOMENCE_ALL_COOKIES=...           # or leave unset and set the cookie webhook below
+   BLR_MOMENCE_COOKIES_WEBHOOK_URL=...   # optional, POSTed for fresh cookies (n8n must respond with them)
    BLR_MOMENCE_WEBHOOK_SECRET=...        # optional, enables real-time webhooks
    BLR_MOMENCE_API_CLIENT_ID=... etc.    # optional, v2 API for webhooks/look-ups
    BLR_MAILTRAP_API_TOKEN=...            # optional, defaults to the primary one
@@ -123,7 +124,7 @@ Sheet dates and the scheduler use IST (`Asia/Kolkata`); locations outside IST ne
 - Default schedule is hourly (`CRON_SCHEDULE` overrides); real-time work comes from webhooks.
 - Header migrations back up a tab before rewriting it.
 - Failed cycles count toward `MAX_AUTO_RETRIES`, then stop for manual review.
-- Momence `401`/`403` stops right away with a "refresh token/cookies" message.
+- Momence `401`/`403`: if the location fetches its token/cookies dynamically, they are re-fetched once and the request retried; otherwise it stops with a "refresh token/cookies" message.
 - On `SIGTERM` (redeploy), the scheduler waits for the active run to finish.
 
 ## Real-time webhooks

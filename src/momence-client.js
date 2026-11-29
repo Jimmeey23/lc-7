@@ -1,4 +1,5 @@
 const axios = require('axios');
+const { createMomenceAuth } = require('./momence-auth');
 
 function getTagsFromResponse(data) {
     if (Array.isArray(data)) return data;
@@ -16,15 +17,18 @@ function startOfTodayIST(now = new Date()) {
     return new Date(Date.UTC(shifted.getUTCFullYear(), shifted.getUTCMonth(), shifted.getUTCDate()) - IST_OFFSET_MS);
 }
 
-function createMomenceClient(config) {
-    const headers = {
-        Authorization: `Bearer ${config.accessToken}`,
-        Cookie: config.allCookies,
-        Accept: 'application/json',
-        'Content-Type': 'application/json'
-    };
-
-    const api = axios.create({ headers, timeout: 30000 });
+function createMomenceClient(config, auth = createMomenceAuth(config)) {
+    const api = axios.create({
+        headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+        timeout: 30000
+    });
+    // Token and cookies are resolved per request so fetched/refreshed values apply.
+    api.interceptors.request.use(async request => {
+        const [token, cookies] = await Promise.all([auth.getAccessToken(), auth.getCookies()]);
+        request.headers.Authorization = `Bearer ${token}`;
+        request.headers.Cookie = cookies;
+        return request;
+    });
 
     const rateLimitMs = config.momenceRateLimitMs || 200;
     let lastCallAt = 0;
@@ -40,11 +44,19 @@ function createMomenceClient(config) {
 
     async function requestWithRetry(fn, retries = 3, baseDelayMs = 2000) {
         await throttle();
+        let reauthed = false;
         for (let attempt = 0; attempt <= retries; attempt++) {
             try {
                 return await fn();
             } catch (error) {
                 const status = error.response?.status;
+                if ((status === 401 || status === 403) && auth.canRefresh && !reauthed) {
+                    // Fetch a new token/cookies once, then retry the same request.
+                    reauthed = true;
+                    await auth.refresh();
+                    attempt--;
+                    continue;
+                }
                 if (status === 401 || status === 403) {
                     // Expired/invalid Momence token or cookies: retrying cannot help.
                     error.message = `Momence auth rejected (${status}) — refresh MOMENCE_ACCESS_TOKEN / MOMENCE_ALL_COOKIES. ${error.message}`;

@@ -890,7 +890,7 @@ function locationCard(loc) {
                     <dt>P57 tag</dt><dd class="mono">${esc(loc.p57TagId)}</dd>
                     <dt>Secrets prefix</dt><dd class="mono">${esc(loc.envPrefix || 'none (primary)')}</dd>
                 </dl>
-                <div class="checklist" style="margin-top:12px">${loc.secrets.map(secret => `<div><span class="tick ${secret.set ? 'yes' : secret.required ? 'no' : 'opt'}">${icon(secret.set ? 'check' : secret.required ? 'x' : 'plus', 10)}</span><span class="mono">${esc(secret.name)}</span><span class="muted">${secret.inherited ? 'shared with primary' : secret.required ? '' : 'optional'}</span></div>`).join('')}</div>
+                <div class="checklist" style="margin-top:12px">${loc.secrets.map(secret => `<div><span class="tick ${secret.set ? 'yes' : secret.required ? 'no' : 'opt'}">${icon(secret.set ? 'check' : secret.required ? 'x' : 'plus', 10)}</span><span class="mono">${esc(secret.name)}</span><span class="muted">${secret.dynamic ? esc(secret.dynamic) : secret.inherited ? 'shared with primary' : secret.required ? '' : 'optional'}</span></div>`).join('')}</div>
             </div></details>
             <div id="check-${esc(loc.id)}"></div>
         </div>
