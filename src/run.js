@@ -193,9 +193,10 @@ async function sendLifecycleEmails(store, emailService, cycles, template) {
     return { sent, failed };
 }
 
-async function retryFailedLifecycleEmails(store, emailService, cycles) {
+async function retryFailedLifecycleEmails(store, emailService, cycles, templates = null) {
     const emailLogRows = await store.getEmailLogRows();
-    const failedEmails = getPendingFailedEmailRows(emailLogRows);
+    const failedEmails = getPendingFailedEmailRows(emailLogRows)
+        .filter(row => !templates || templates.includes(row.template));
     if (failedEmails.length === 0) return { sent: 0, failed: 0 };
 
     const emailStore = await createCachedEmailStore(store, emailLogRows);
@@ -253,7 +254,7 @@ async function refreshWaitingCycleTriggerDates(store, rawCancellations, cycles) 
     return { refreshedCycles, refreshedCount };
 }
 
-async function transitionEligibleCycles(store, momence, cycles, now = new Date()) {
+async function transitionEligibleCycles(store, momence, cycles, now = new Date(), { allowRestore = true } = {}) {
     let transitioned = 0;
     let failedCount = 0;
     let lc7Restored = 0;
@@ -301,7 +302,7 @@ async function transitionEligibleCycles(store, momence, cycles, now = new Date()
                 continue;
             }
 
-            if (!hasLc7 || hasP57) {
+            if (allowRestore && (!hasLc7 || hasP57)) {
                 const payload = buildLc7TagPayload(tags, cycle.memberId, tagIdsOf(momence));
                 const timestamp = formatRunTimestamp();
                 await momence.assignTags(cycle.memberId, payload.tagIds);
@@ -468,6 +469,41 @@ async function refreshCurrentLc7MembersSheet(store, momence, testMemberId = null
     return store.refreshActiveLC7(rows);
 }
 
+// Paused location: the policy is off. Count no late cancellations, add no LC-7
+// tags and send no pause emails, but finish cycles already in progress: manual
+// overrides, scheduled P57 restores and booking-restored (Template B) emails.
+async function runRemovalsOnly(store, momence, emailService, config, log, now) {
+    console.log('⏸️ Location paused: skipping late-cancellation counting and LC-7 tagging; scheduled removals continue');
+    log.message = 'Location paused: removals only';
+
+    const overrideCycles = filterTestMember(await store.getCyclesByStatus(LIFECYCLE_STATUSES.OVERRIDE), config.testMemberId);
+    const overrideResult = await processOverrideCycles(store, momence, overrideCycles);
+    log.p57Assigned += overrideResult.overridden;
+    log.failedCount += overrideResult.failedCount;
+    for (const cycle of overrideResult.overriddenCycles) await store.appendCompletedCycle(cycle);
+
+    console.log('🔄 Restoring P57 for cycles whose waiting period has ended...');
+    const waitingCycles = filterTestMember(await store.getCyclesByStatus(LIFECYCLE_STATUSES.WAITING_7_DAYS), config.testMemberId);
+    const { transitioned, failedCount, transitionedCycles } = await transitionEligibleCycles(store, momence, waitingCycles, now, { allowRestore: false });
+    log.p57Assigned += transitioned;
+    log.failedCount += failedCount;
+    for (const cycle of transitionedCycles) await store.appendCompletedCycle(cycle);
+
+    console.log('📧 Sending booking-restored emails for eligible P57 cycles...');
+    const p57Cycles = filterTestMember(await store.getCyclesByStatus(LIFECYCLE_STATUSES.P57_TAG_ASSIGNED), config.testMemberId);
+    const templateBResult = await sendLifecycleEmails(store, emailService, p57Cycles, 'B');
+    log.emailsSent += templateBResult.sent;
+    log.emailsFailed += templateBResult.failed;
+
+    const allCurrentCycles = await store.getLifecycleRows();
+    const retryEmailResult = await retryFailedLifecycleEmails(store, emailService, allCurrentCycles, ['B']);
+    log.emailsSent += retryEmailResult.sent;
+    log.emailsFailed += retryEmailResult.failed;
+
+    await refreshCurrentLc7MembersSheet(store, momence, config.testMemberId, allCurrentCycles);
+    console.log(`✅ Paused-location run complete: ${JSON.stringify(log)}`);
+}
+
 async function run(configOverride = null) {
     const now = new Date();
     const startedAt = formatRunTimestamp();
@@ -505,6 +541,11 @@ async function run(configOverride = null) {
 
         console.log('📊 Initializing lifecycle Google Sheet...');
         store = await createSheetsStore(config);
+
+        if (config.paused) {
+            await runRemovalsOnly(store, momence, emailService, config, log, now);
+            return;
+        }
 
         // Step 1: Retry previously failed cycles before doing anything else
         console.log('🔁 Retrying failed lifecycle cycles...');
@@ -694,6 +735,7 @@ if (require.main === module) {
 }
 
 module.exports = {
+    runRemovalsOnly,
     tagIdsOf,
     assignLc7ForNewCycles,
     cancelBookingsForAssignedCycles,

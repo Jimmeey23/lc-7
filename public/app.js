@@ -929,7 +929,7 @@ async function renderLocations() {
         const loc = state.locations.find(item => item.id === btn.dataset.toggle);
         await withBusy(btn, async () => {
             await api(`/api/locations/${encodeURIComponent(loc.id)}`, { method: 'PUT', body: { enabled: loc.enabled === false } });
-            toast(loc.enabled === false ? 'Location resumed.' : 'Location paused — hourly checks skip it.');
+            toast(loc.enabled === false ? 'Location resumed.' : 'Location paused — no new late cancellations or LC-7 tags; scheduled removals continue.');
             renderLocations();
         });
     }));
@@ -985,7 +985,7 @@ function openLocationModal(existing = null) {
             </div></details>
             <div class="section-title">5 · Start safely</div>
             <label class="check"><input type="checkbox" id="f-dryRun" ${loc.dryRun ? 'checked' : ''}><div><strong>Test mode</strong><span>Detects and logs pauses without changing Momence or emailing anyone. Recommended for the first day.</span></div></label>
-            <label class="check"><input type="checkbox" id="f-enabled" ${loc.enabled !== false ? 'checked' : ''}><div><strong>Include in hourly checks</strong><span>Untick to pause this location.</span></div></label>
+            <label class="check"><input type="checkbox" id="f-enabled" ${loc.enabled !== false ? 'checked' : ''}><div><strong>Policy live</strong><span>Untick to pause: no new late cancellations are counted and no LC-7 tags added. Members already paused still get restored on schedule.</span></div></label>
         </div>
         <div class="modal-foot"><button type="button" class="btn ghost" data-close>Cancel</button><button class="btn primary" type="submit">${editing ? 'Save changes' : 'Add location'}</button></div></form>`, 'modal wide');
     $('#loc-form', panel).addEventListener('submit', async event => {

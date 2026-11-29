@@ -106,7 +106,8 @@ function createRuntime({ registry, runFn = helpers.run }) {
             console.error(`Could not load Locations tab, running primary location only: ${error.message}`);
             return registry.list().catch(() => [{ id: 'default', enabled: true }]);
         });
-        for (const location of locations.filter(item => item.enabled !== false)) {
+        // Paused locations still run, in removal-only mode (see run.js).
+        for (const location of locations) {
             try {
                 await runLocation(location.id, source);
             } catch (error) {

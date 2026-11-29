@@ -115,6 +115,9 @@ function getConfig(location = null) {
             signatureName: loc.signatureName || ''
         },
         dryRun: process.env.DRY_RUN === 'true' || String(loc.dryRun).toLowerCase() === 'true',
+        // Paused location: no new late cancellations are counted and no LC-7 tags are
+        // added; scheduled removals (P57 restore, Template B) continue.
+        paused: loc.enabled === false,
         testMemberId: process.env.TEST_MEMBER_ID ? Number(process.env.TEST_MEMBER_ID) : null,
         cronSchedule: process.env.CRON_SCHEDULE || '0 * * * *',
         reportPollAttempts: Number(process.env.REPORT_POLL_ATTEMPTS) || 40,

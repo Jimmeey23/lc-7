@@ -178,6 +178,7 @@ async function processLateCancellation(verified, deps, now = new Date()) {
     const memberId = Number(payload.targetMemberId || payload.payingMemberId);
     const result = { memberId, sessionBookingId: payload.sessionBookingId, outcome: '', cyclesCreated: 0, lc7Assigned: 0, bookingsCancelled: 0, emailsSent: 0, failedCount: 0 };
 
+    if (config.paused) return { ...result, outcome: 'SKIPPED_LOCATION_PAUSED' };
     if (!memberId) return { ...result, outcome: 'SKIPPED_NO_MEMBER' };
     if (config.testMemberId && memberId !== config.testMemberId) return { ...result, outcome: 'SKIPPED_TEST_MEMBER_FILTER' };
 

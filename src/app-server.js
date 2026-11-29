@@ -112,6 +112,7 @@ function createAppServer({ runtime, registry, auth, webhookPath = '/webhooks/mom
             return send(res, verified.status, { error: verified.reason });
         }
         if (!isLateCancellationEvent(verified)) return send(res, 200, { ok: true, ignored: true, event: verified.event });
+        if (ctx.config.paused) return send(res, 200, { ok: true, ignored: true, reason: 'location paused' });
         const accepted = queueFor(locationId).enqueue(verified);
         return send(res, 200, { ok: true, queued: accepted, duplicate: !accepted });
     }
