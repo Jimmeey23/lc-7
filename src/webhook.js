@@ -5,7 +5,8 @@ const {
     findTriggeringMembers,
     getCancellationDate,
     getMemberId,
-    isUnlimitedMembership
+    isUnlimitedMembership,
+    filterFromPolicyStart
 } = require('./lifecycle');
 const { extractMembershipName } = require('./momence-v2');
 
@@ -254,6 +255,7 @@ async function processLateCancellation(verified, deps, now = new Date()) {
         const cancelledAt = parseDate(getCancellationDate(item) || item.cancelledDate);
         return cancelledAt && cancelledAt.getTime() >= since;
     });
+    const countedHistory = filterFromPolicyStart(history, config.policyStartAt);
 
     const lifecycleRows = await store.getLifecycleRows();
     const memberCycles = lifecycleRows.filter(cycle => Number(cycle.memberId) === memberId);
@@ -261,15 +263,15 @@ async function processLateCancellation(verified, deps, now = new Date()) {
     // 6a. Already serving LC-7: reset the 7-day clock if a new 3-in-7 trigger exists
     const waiting = memberCycles.filter(cycle => cycle.status === LIFECYCLE_STATUSES.WAITING_7_DAYS);
     if (waiting.length > 0) {
-        const { refreshedCount } = await helpers.refreshWaitingCycleTriggerDates(store, history, waiting);
+        const { refreshedCount } = await helpers.refreshWaitingCycleTriggerDates(store, countedHistory, waiting);
         return { ...result, outcome: refreshedCount > 0 ? 'WAITING_PERIOD_RESET' : 'ALREADY_IN_LC7' };
     }
 
     // 6b. New trigger? (3 unlimited late cancellations within 7 days)
-    const detections = findTriggeringMembers(history, lifecycleRows, now, console.warn)
+    const detections = findTriggeringMembers(countedHistory, lifecycleRows, now, console.warn)
         .filter(detection => Number(detection.memberId) === memberId);
     if (detections.length === 0) {
-        const unlimitedCount = history.filter(isUnlimitedMembership).length;
+        const unlimitedCount = countedHistory.filter(isUnlimitedMembership).length;
         return { ...result, outcome: `BELOW_THRESHOLD (${unlimitedCount} unlimited late cancellation(s) in lookback)` };
     }
 

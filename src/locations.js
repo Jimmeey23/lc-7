@@ -9,7 +9,7 @@ const LOCATIONS_TAB = 'Locations';
 const LOCATION_FIELDS = [
     'id', 'name', 'enabled', 'hostId', 'lc7TagId', 'p57TagId', 'currency', 'sheetId',
     'envPrefix', 'mailFrom', 'mailFromName', 'mailReplyTo', 'templateAUuid',
-    'templateBUuid', 'signatureName', 'dryRun', 'createdAt', 'updatedAt'
+    'templateBUuid', 'signatureName', 'dryRun', 'policyStartAt', 'createdAt', 'updatedAt'
 ];
 
 function defaultLocation() {
@@ -25,6 +25,14 @@ function defaultLocation() {
         envPrefix: '',
         isDefault: true
     };
+}
+
+function isLive(loc) {
+    return loc.enabled !== false && !loc.dryRun;
+}
+
+function nextPolicyStartAt(before, after, now) {
+    return isLive(after) && !isLive(before) ? now : before.policyStartAt || '';
 }
 
 function normaliseLocation(input) {
@@ -114,6 +122,7 @@ function createLocationRegistry(baseConfig = getConfig()) {
         const errors = validateLocation(loc, existing);
         if (errors.length) throw Object.assign(new Error(errors.join(' ')), { statusCode: 400 });
         const now = new Date().toISOString();
+        if (isLive(loc)) loc.policyStartAt = now;
         loc.createdAt = now;
         loc.updatedAt = now;
         const sheet = await getSheet();
@@ -134,6 +143,9 @@ function createLocationRegistry(baseConfig = getConfig()) {
         const errors = validateLocation(loc, []).filter(error => !error.includes('already exists'));
         if (errors.length) throw Object.assign(new Error(errors.join(' ')), { statusCode: 400 });
         loc.updatedAt = new Date().toISOString();
+        // Going live (resumed and not dry run) restarts the policy: only late
+        // cancellations from this moment on count.
+        loc.policyStartAt = nextPolicyStartAt(normaliseLocation(current), loc, loc.updatedAt);
         for (const field of LOCATION_FIELDS) {
             if (field === 'id' || field === 'createdAt') continue;
             row.set(field, typeof loc[field] === 'boolean' ? String(loc[field]) : loc[field]);
@@ -177,6 +189,7 @@ function describeLocation(location) {
 }
 
 module.exports = {
+    nextPolicyStartAt,
     LOCATION_FIELDS,
     configForLocation,
     createLocationRegistry,

@@ -885,7 +885,7 @@ function locationCard(loc) {
                 <div class="copy-row"><code>${esc(loc.webhookUrl)}</code><button class="btn sm" data-copy="${esc(loc.webhookUrl)}">${icon('copy', 13)} Copy</button></div></div>
             <details class="more"><summary>Settings & all secrets</summary><div>
                 <dl class="kv small">
-                    <dt>Momence host</dt><dd class="mono">${esc(loc.hostId)}</dd>
+                    <dt>Momence host</dt><dd class="mono">${esc(loc.hostId)}</dd>${loc.policyStartAt ? `<dt>Counting since</dt><dd>${esc(new Date(loc.policyStartAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' }))}</dd>` : ''}
                     <dt>LC-7 tag</dt><dd class="mono">${esc(loc.lc7TagId)}</dd>
                     <dt>P57 tag</dt><dd class="mono">${esc(loc.p57TagId)}</dd>
                     <dt>Secrets prefix</dt><dd class="mono">${esc(loc.envPrefix || 'none (primary)')}</dd>

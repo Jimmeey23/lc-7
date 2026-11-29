@@ -15,7 +15,8 @@ const {
     findTriggeringMembers,
     getCancellationDate,
     getMemberId,
-    makeRawCancellationId
+    makeRawCancellationId,
+    filterFromPolicyStart
 } = require('./lifecycle');
 const { createEmailService } = require('./email-service');
 const { createMomenceClient } = require('./momence-client');
@@ -556,11 +557,15 @@ async function run(configOverride = null) {
 
         // Step 2: Fetch late-cancellation report
         console.log('📥 Fetching Momence late-cancellation report...');
-        const reportRecords = filterTestMember(
+        let reportRecords = filterTestMember(
             await momence.fetchLateCancellations(config.reportLookbackDays),
             config.testMemberId
         );
         log.rawRecordsFetched = reportRecords.length;
+        if (config.policyStartAt) {
+            reportRecords = filterFromPolicyStart(reportRecords, config.policyStartAt);
+            console.log(`🕒 Policy live since ${config.policyStartAt}: ${reportRecords.length} late cancellation(s) count`);
+        }
 
         // Step 3: Store raw records
         console.log(`📋 Storing ${reportRecords.length} raw late-cancellation records...`);

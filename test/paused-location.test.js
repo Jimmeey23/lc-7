@@ -57,3 +57,23 @@ test('paused: webhook late cancellation is ignored', async () => {
     );
     assert.equal(result.outcome, 'SKIPPED_LOCATION_PAUSED');
 });
+
+test('filterFromPolicyStart drops cancellations before the live date', () => {
+    const { filterFromPolicyStart } = require('../src/lifecycle');
+    const records = [
+        { memberId: 1, cancelledDate: '2026-11-29T10:00:00.000Z' },
+        { memberId: 1, cancelledDate: '2026-12-01T10:00:00.000Z' }
+    ];
+    assert.equal(filterFromPolicyStart(records, '2026-11-30T00:00:00.000Z').length, 1);
+    assert.equal(filterFromPolicyStart(records, '').length, 2);
+});
+
+test('policy start resets only when a location goes live', () => {
+    const { nextPolicyStartAt } = require('../src/locations');
+    const old = '2020-01-01T00:00:00.000Z';
+    const now = '2026-12-01T00:00:00.000Z';
+    assert.equal(nextPolicyStartAt({ enabled: false, dryRun: false, policyStartAt: old }, { enabled: true, dryRun: false }, now), now);
+    assert.equal(nextPolicyStartAt({ enabled: true, dryRun: true, policyStartAt: old }, { enabled: true, dryRun: false }, now), now);
+    assert.equal(nextPolicyStartAt({ enabled: true, dryRun: false, policyStartAt: old }, { enabled: true, dryRun: false }, now), old);
+    assert.equal(nextPolicyStartAt({ enabled: true, dryRun: false, policyStartAt: old }, { enabled: false, dryRun: false }, now), old);
+});

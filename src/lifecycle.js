@@ -17,6 +17,17 @@ function getCancellationDate(record) {
         record.lateCancellationAt;
 }
 
+// Drop late cancellations made before the location's policy went live. No start
+// date (primary / older locations) keeps every record.
+function filterFromPolicyStart(records, policyStartAt) {
+    const start = policyStartAt ? new Date(policyStartAt) : null;
+    if (!start || Number.isNaN(start.getTime())) return records;
+    return records.filter(record => {
+        const cancelledAt = parseDate(getCancellationDate(record));
+        return cancelledAt && cancelledAt.getTime() >= start.getTime();
+    });
+}
+
 function isLateCancellation(record) {
     if (!record) return false;
     if (record.isLateCancelled === true || record.isLateCancellation === true || record.lateCancellation === true) {
@@ -354,6 +365,7 @@ module.exports = {
     findTriggeringMembers,
     getCompletedCycleRestartAfterByMemberId,
     getCancellationDate,
+    filterFromPolicyStart,
     getMemberId,
     getMostRecentLateCancellationDate,
     isLateCancellation,
