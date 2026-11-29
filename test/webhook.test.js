@@ -319,3 +319,16 @@ test('membership comes from private customer history before session bookings', a
     assert.notEqual(result.outcome, 'NOT_UNLIMITED_MEMBERSHIP');
     assert.match(store.rawRows.at(-1).comment, /Studio Unlimited via customer-history/);
 });
+
+test('warnThrottled logs first repeat, suppresses within the hour, then summarises', () => {
+    const { warnThrottled } = require('../src/webhook');
+    const lines = [];
+    const log = line => lines.push(line);
+    const msg = `test-warning-${Math.random()}`;
+    assert.strictEqual(warnThrottled(msg, 0, log), true);
+    assert.strictEqual(warnThrottled(msg, 1000, log), false);
+    assert.strictEqual(warnThrottled(msg, 2000, log), false);
+    assert.strictEqual(warnThrottled(msg, 60 * 60 * 1000 + 1, log), true);
+    assert.strictEqual(lines.length, 2);
+    assert.match(lines[1], /×3 in the last hour/);
+});

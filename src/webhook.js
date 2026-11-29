@@ -17,6 +17,27 @@ function safeEqual(a, b) {
     return left.length === right.length && crypto.timingSafeEqual(left, right);
 }
 
+// Repeated webhook warnings (one per request) flood the live log. Log the first
+// occurrence of each message, then at most one summary per interval with a count.
+const WARN_INTERVAL_MS = 60 * 60 * 1000;
+const warnState = new Map();
+function warnThrottled(message, now = Date.now(), log = console.warn) {
+    const state = warnState.get(message);
+    if (!state) {
+        warnState.set(message, { lastAt: now, suppressed: 0 });
+        log(`${message} (further repeats summarised hourly)`);
+        return true;
+    }
+    if (now - state.lastAt < WARN_INTERVAL_MS) {
+        state.suppressed++;
+        return false;
+    }
+    log(`${message} (×${state.suppressed + 1} in the last hour)`);
+    state.lastAt = now;
+    state.suppressed = 0;
+    return true;
+}
+
 // Momence sends {"payload": "<JSON string>"}; the signature is an HMAC-SHA256 of that
 // string. Docs don't state the digest encoding, so hex and base64 are both accepted.
 function verifyWebhook({ headers, rawBody, secret, enforceSignature }) {
@@ -42,7 +63,7 @@ function verifyWebhook({ headers, rawBody, secret, enforceSignature }) {
         (safeEqual(signature.toLowerCase(), digest.toString('hex')) || safeEqual(signature, digest.toString('base64')));
     if (!signatureValid) {
         if (enforceSignature) return { ok: false, status: 401, reason: 'Invalid x-webhook-signature' };
-        console.warn('Webhook signature missing or did not match (secret header was valid); accepting. Set MOMENCE_WEBHOOK_ENFORCE_SIGNATURE=true once confirmed.');
+        warnThrottled('Webhook signature missing or did not match (secret header was valid); accepting. Set MOMENCE_WEBHOOK_ENFORCE_SIGNATURE=true once confirmed.');
     }
 
     let envelope;
@@ -298,5 +319,6 @@ module.exports = {
     isLateCancellationEvent,
     processLateCancellation,
     rawRowToRecord,
-    verifyWebhook
+    verifyWebhook,
+    warnThrottled
 };

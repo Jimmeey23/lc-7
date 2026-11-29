@@ -6,7 +6,8 @@ const {
     buildWebhookRunLog,
     isLateCancellationEvent,
     processLateCancellation,
-    verifyWebhook
+    verifyWebhook,
+    warnThrottled
 } = require('./webhook');
 
 const MAX_BODY_BYTES = 1024 * 1024;
@@ -118,7 +119,7 @@ function createWebhookServer({ config, queue, path = '/webhooks/momence' }) {
                 enforceSignature: config.webhook.enforceSignature
             });
             if (!verified.ok) {
-                console.warn(`Webhook rejected (${verified.status}): ${verified.reason}`);
+                warnThrottled(`Webhook rejected (${verified.status}): ${verified.reason}`);
                 return send(verified.status, { error: verified.reason });
             }
 

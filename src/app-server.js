@@ -5,7 +5,7 @@ const { createSheetsStore } = require('./sheets-store');
 const { bus, recent } = require('./log-bus');
 const { describeLocation } = require('./locations');
 const { createWebhookQueue } = require('./webhook-server');
-const { isLateCancellationEvent, verifyWebhook } = require('./webhook');
+const { isLateCancellationEvent, verifyWebhook, warnThrottled } = require('./webhook');
 
 const PUBLIC_DIR = path.join(__dirname, '..', 'public');
 const MAX_BODY_BYTES = 1024 * 1024;
@@ -108,7 +108,7 @@ function createAppServer({ runtime, registry, auth, webhookPath = '/webhooks/mom
             enforceSignature: ctx.config.webhook.enforceSignature || enforceSignature
         });
         if (!verified.ok) {
-            console.warn(`Webhook rejected for ${locationId} (${verified.status}): ${verified.reason}`);
+            warnThrottled(`Webhook rejected for ${locationId} (${verified.status}): ${verified.reason}`);
             return send(res, verified.status, { error: verified.reason });
         }
         if (!isLateCancellationEvent(verified)) return send(res, 200, { ok: true, ignored: true, event: verified.event });
