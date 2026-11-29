@@ -89,6 +89,16 @@ function createLocationRegistry(baseConfig = getConfig()) {
         const doc = await docPromise;
         let sheet = doc.sheetsByTitle[LOCATIONS_TAB];
         if (!sheet) sheet = await doc.addSheet({ title: LOCATIONS_TAB, headerValues: LOCATION_FIELDS });
+        // Add columns introduced after the tab was created (e.g. policyStartAt).
+        await sheet.loadHeaderRow();
+        const missing = LOCATION_FIELDS.filter(field => !sheet.headerValues.includes(field));
+        if (missing.length) {
+            const headers = [...sheet.headerValues, ...missing];
+            if (sheet.gridProperties.columnCount < headers.length) {
+                await sheet.resize({ rowCount: sheet.gridProperties.rowCount, columnCount: headers.length });
+            }
+            await sheet.setHeaderRow(headers);
+        }
         return sheet;
     }
 
