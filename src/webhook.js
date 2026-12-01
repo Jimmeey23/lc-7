@@ -41,8 +41,10 @@ function warnThrottled(message, now = Date.now(), log = console.warn) {
 
 // Momence sends {"payload": "<JSON string>"}; the signature is an HMAC-SHA256 of that
 // string. Docs don't state the digest encoding, so hex and base64 are both accepted.
-function verifyWebhook({ headers, rawBody, secret, enforceSignature }) {
-    if (!secret) return { ok: false, status: 503, reason: 'MOMENCE_WEBHOOK_SECRET not configured' };
+// requireSecret=false (MOMENCE_WEBHOOK_REQUIRE_SECRET=false) skips the secret and
+// signature checks entirely: any caller can then post events to the webhook URL.
+function verifyWebhook({ headers, rawBody, secret, enforceSignature, requireSecret = true }) {
+    if (!secret && requireSecret) return { ok: false, status: 503, reason: 'MOMENCE_WEBHOOK_SECRET not configured' };
 
     let body;
     try {
@@ -53,16 +55,20 @@ function verifyWebhook({ headers, rawBody, secret, enforceSignature }) {
     const payloadString = typeof body?.payload === 'string' ? body.payload : null;
     if (!payloadString) return { ok: false, status: 400, reason: 'Missing payload string' };
 
-    if (!safeEqual(headers['x-webhook-secret'], secret)) {
+    if (!requireSecret) {
+        if (!secret || !safeEqual(headers['x-webhook-secret'], secret)) {
+            warnThrottled('Webhook secret check disabled (MOMENCE_WEBHOOK_REQUIRE_SECRET=false); accepting unauthenticated webhook.');
+        }
+    } else if (!safeEqual(headers['x-webhook-secret'], secret)) {
         return { ok: false, status: 401, reason: 'Invalid x-webhook-secret' };
     }
 
     const signature = String(headers['x-webhook-signature'] || '').trim();
-    const hmac = crypto.createHmac('sha256', secret).update(payloadString);
+    const hmac = crypto.createHmac('sha256', secret || '').update(payloadString);
     const digest = hmac.digest();
-    const signatureValid = Boolean(signature) &&
+    const signatureValid = Boolean(signature) && Boolean(secret) &&
         (safeEqual(signature.toLowerCase(), digest.toString('hex')) || safeEqual(signature, digest.toString('base64')));
-    if (!signatureValid) {
+    if (!signatureValid && requireSecret) {
         if (enforceSignature) return { ok: false, status: 401, reason: 'Invalid x-webhook-signature' };
         warnThrottled('Webhook signature missing or did not match (secret header was valid); accepting. Set MOMENCE_WEBHOOK_ENFORCE_SIGNATURE=true once confirmed.');
     }

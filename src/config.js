@@ -138,6 +138,7 @@ function getConfig(location = null) {
         webhook: {
             secret: env('MOMENCE_WEBHOOK_SECRET') || '',
             enforceSignature: process.env.MOMENCE_WEBHOOK_ENFORCE_SIGNATURE === 'true',
+            requireSecret: process.env.MOMENCE_WEBHOOK_REQUIRE_SECRET !== 'false',
             path: loc.id && loc.id !== 'default'
                 ? `${process.env.WEBHOOK_PATH || '/webhooks/momence'}/${loc.id}`
                 : process.env.WEBHOOK_PATH || '/webhooks/momence',

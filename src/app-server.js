@@ -105,7 +105,8 @@ function createAppServer({ runtime, registry, auth, webhookPath = '/webhooks/mom
             headers: req.headers,
             rawBody,
             secret: ctx.config.webhook.secret,
-            enforceSignature: ctx.config.webhook.enforceSignature || enforceSignature
+            enforceSignature: ctx.config.webhook.enforceSignature || enforceSignature,
+            requireSecret: ctx.config.webhook.requireSecret !== false
         });
         if (!verified.ok) {
             warnThrottled(`Webhook rejected for ${locationId} (${verified.status}): ${verified.reason}`);
